@@ -81,7 +81,7 @@ The cabinet has three processors, and the plugin runs all of it at the arcade's 
 
 - The main Z80 (5 MHz) and the SSIO sound board's Z80 (2 MHz) run the game's own code on the kit's `lib/z80lite`. The two loops where they wait for an interrupt are passed over in one step (`src/spy.c`).
 - The SSIO's two AY-3-8910s are the kit's `lib/ay8910` (`src/spysnd.c`).
-- The Cheap Squeak Deluxe plays the music on a 68000. Its program does one thing: it reads tunes and adds up 8 voices of 256-byte waves. The plugin doesn't run a 68000. It does the same in C (`src/spycsd.c`), from the board's own ROMs, and makes the same DAC samples at the same times.
+- The Cheap Squeak Deluxe plays the music on a 68000. Its program does one thing: it reads tunes and adds up 8 voices of 256-byte waves. The plugin doesn't run a 68000. It does the same in C (`src/spycsd.c`), from the board's own ROMs, and makes the same DAC samples at the same times. One thing is added: the step from the DAC's rest to a tune's middle level is eased over about 0.15 seconds, because it's a loud pop otherwise.
 - The picture is the road's tiles, the sprites and the text, brought to 192 lines and the console's two colors in 8 pixels (`src/spyvid.c`). Four of every five lines and columns are kept. The lines left out are fixed to the road, so it moves as one piece.
 
 The lists run back to back and each has 100 samples, about 5,930 a second.
