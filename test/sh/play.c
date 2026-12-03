@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         if (pilot_from && spy.frames >= pilot_from) {
             pilot(&pl);
             in.up = true;
-            in.shift = spy.work[0x80] >= 0x27 && !(spy.in & SPY_GEAR);
+            in.shift = game_speed() >= 0x980 && !(spy.in & SPY_GEAR);
             in.left = pl.steer < 0;
             in.right = pl.steer > 0;
             in.gun = (spy.frames >> 3 & 3) == 0;
@@ -91,7 +91,14 @@ int main(int argc, char **argv) {
             if (!pl.on && spy.frames % 400 < 4) in.coin = true;
             if (!pl.on && (spy.frames + 350) % 400 < 4) in.van = true;
         }
+        if (getenv("TIMER") && spy.work[3] != 0x80 && spy.work[0x37F] == 8) spy.work[0x37F] = 9;        // (to see the later stages: the timer held, so the cars don't run out)
         const size_t len = game_list(list, &in);
+        if (getenv("STAGES")) {                 // the seasons (the palette's place in the ROM) and the boat, as they come
+            static uint32_t was;
+            const uint32_t now = spy.work[0xA7] | (uint32_t)spy.work[0xA8] << 8;
+            if (now != was) printf("list %u frame %u: palette %04X\n", n, spy.frames, now);
+            was = now;
+        }
         if (getenv("LAMPS")) {
             static uint8_t was;
             if (spy.lamps != was) printf("frame %u lamps %02X, in %02X, player %02X%02X\n", spy.frames, spy.lamps, (unsigned)(spy.in & 0xFF), spy.work[2], spy.work[3]);
@@ -116,7 +123,7 @@ int main(int argc, char **argv) {
             static uint32_t lp, lb;
             const uint32_t b = game_screen.stats.pat_bytes + game_screen.stats.col_bytes;
             if (n % 60 == 0) {
-                const int k = !pl.on && !spy.work[0x80] ? 0 : spy.work[0x80] < 0x20 ? 1 : spy.in & SPY_GEAR ? 3 : 2;
+                const int k = !game_playing() || game_speed() < 0x80 ? 0 : game_speed() < 0x600 ? 1 : game_speed() < 0xC00 ? 2 : 3;
                 by[k].lists += 60;
                 by[k].pics += game_run.pictures - lp;
                 by[k].bytes += b - lb;
@@ -126,18 +133,18 @@ int main(int argc, char **argv) {
         }
         if (stats && n % stats == 0) {
             const uint32_t b = game_screen.stats.pat_bytes + game_screen.stats.col_bytes;
-            printf("list %u frame %u: %.1f pictures/s, %.0f bytes a picture, %u coins, speed %02X%02X, credits %02X, score %02X%02X%02X\n", n, spy.frames,
+            printf("list %u frame %u: %.1f pictures/s, %.0f bytes a picture, %u coins, speed %03X, credits %02X, score %02X%02X%02X\n", n, spy.frames,
                    (double)(game_run.pictures - last_pic) * 59.3 / stats,
                    game_run.pictures == last_pic ? 0.0 : (double)(b - last_bytes) / (game_run.pictures - last_pic), spy.coins,
-                   spy.work[0x80], spy.work[0x81], spy.work[0x42F], spy.alpha[0], spy.alpha[1], spy.alpha[2]);
+                   game_speed(), spy.work[0x42F], spy.alpha[0], spy.alpha[1], spy.alpha[2]);
             last_pic = game_run.pictures;
             last_bytes = b;
         }
     }
     if (lists_f) fclose(lists_f);
-    static const char *const names[4] = {"stopped or no car", "slow", "low gear", "high gear"};
+    static const char *const names[4] = {"stopped, or no car", "slow (to 6 a frame)", "fast (to 12)", "faster"};
     for (int k = 0; k < 4; k++)
-        if (by[k].pics) printf("%-18s %5.0f s: %.1f pictures/s, %u bytes a picture\n", names[k], by[k].lists / 59.304,
+        if (by[k].pics) printf("%-20s %5.0f s: %.1f pictures/s, %u bytes a picture\n", names[k], by[k].lists / 59.304,
                                by[k].pics * 59.304 / by[k].lists, by[k].bytes / by[k].pics);
     printf("%u lists, %u pictures, %.2f s of the game in %.2f\n", lists, game_run.pictures, spy.frames / 30.0, lists / 59.304);
     return 0;

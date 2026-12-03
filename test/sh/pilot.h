@@ -22,15 +22,11 @@ static inline unsigned pilot_pen(int v, int u) {
 }
 
 static inline void pilot(pilot_t *p) {
-    p->on = false;
-    for (int o = 0; o < 0x200; o += 4) {
-        const uint8_t *s = spy.spr + o;
-        if (!s[0] || !(s[2] == 0x21 || s[2] == 0x23 || s[2] == 0x25)) continue;
-        p->on = true;
-        p->u = s[0] - 9;                  // its middle
-        p->v = s[3] - 9;                // its nose
-        break;
-    }
+    // the game's own RAM: the car's place (or the boat's) in F000 and F001,
+    // and F003, 80 when no game is on
+    p->on = spy.work[3] != 0x80 && (spy.work[2] == 8 || spy.work[2] == 7 || spy.work[2] == 0);
+    p->u = spy.work[0] - 10;            // its middle
+    p->v = spy.work[1] - 7;             // its nose
     p->steer = 0;
     if (!p->on) return;
     // the drivable run nearest to the car, over the next lines; the narrowest wins
@@ -57,7 +53,7 @@ static inline void pilot(pilot_t *p) {
     // another car close ahead or beside: to the side of it with more road
     for (int o = 0; o < 0x200; o += 4) {
         const uint8_t *q = spy.spr + o;
-        if (!q[0] || (q[2] >= 0x21 && q[2] <= 0x26)) continue;
+        if (!q[0] || q[2] == 0x21 || q[2] == 0x22 || q[2] == 0x1A || q[2] == 0x1B) continue;
         const int u = q[0] - 9, v = q[3] - 9;
         if (v > p->v + 20 || v < p->v - 56 || u < p->u - 18 || u > p->u + 18) continue;
         mid = u - lo > hi - u ? u - 24 : u + 24;

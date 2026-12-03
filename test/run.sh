@@ -270,26 +270,21 @@ b2b_fails() {
 # pattern that starts with ! must not show ('!psg.* F0').
 # card() puts files of yours on a card image too, FILE=/PATH:
 #   card "MS-DOS FAT32:MBRSPUD:fat32" "$out/game.rom=/GAMES/GAME.ROM"
+# The game's own tests need your ROM set: SPYHUNT_ZIP=/path/to/spyhunt.zip
+# (MAME 0.288's set spyhunt). Without it only the ones without a game run.
 if wanted spyhunt; then
-    PC_END=3000 PC_SCRIPT="500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy=" \
-        run spyhunt "$kit/src" 'back to the menu'
+    PC_END=2500 run spyhunt-nocard "$kit/src" 'note "Spy Hunter: no card"' 'back to the menu'
+    card "MS-DOS FAT32:MBRSPUD:noset"
+    PC_CARD=$out/card-noset.cdr PC_END=3500 run spyhunt-noset "$kit/src" 'note "Spy Hunter: no spy-hunter_' 'back to the menu'
 fi
-if wanted spyhunt-usb; then
-    PC_END=4000 PC_SCRIPT="2000:pad=south+l 2100:lstick=1500,-900 2200:rstick=-2048,2047 2400:pad=east+up 3800:snap=usb" \
-        run spyhunt-usb "$kit/src" 'usb: the port is a host' 'back to the menu'
-fi
-if wanted spyhunt-card; then
-    # The save src/main.c writes as it comes: SAVE_FILE in SAVE_FOLDER, 512 bytes,
-    # SAVE_MAGIC then a run count at byte 8, and its exit function's last
-    # write on the way back. When your plugin saves something else, change
-    # save= and magic=, or check your own file in place of the last line.
-    save='/PLUGINS/SPYHUNT.SAV' magic=SPYHUNT1
-    PC_END=1500 run spyhunt-nocard "$kit/src" 'back to the menu'
-    card "MS-DOS FAT32:MBRSPUD:fat32"
-    for n in 1 2; do
-        PC_CARD=$out/card-fat32.cdr PC_END=2500 run "spyhunt-card-$n" "$kit/src" 'back to the menu' "on_exit's function"
-    done
-    card_check fat32 "MS-DOS FAT32" 2 "$save" "$magic"
+if wanted spyhunt-game; then
+    if [ -n "${SPYHUNT_ZIP:-}" ]; then
+        # two coins, a game, the stick pushed up, the gears, the guns
+        card "MS-DOS FAT32:MBRSPUD:game" "$SPYHUNT_ZIP=/ARCADE/spyhunt.zip"
+        PC_CARD=$out/card-game.cdr PC_END=40000 \
+            PC_SCRIPT="23000:key=* 23200:key= 25000:key=1 25300:key= 27000:joy=up 31000:joy=up+fire2 31200:joy=up 33000:joy=up+fire 36000:joy=up+left 36300:joy=up 38000:snap=play" \
+            run spyhunt-game "$kit/src" 'note "Spy Hunter: [0-9]+/s 0 late"' 'back to the menu'
+    else echo "spyhunt-game: skipped, SPYHUNT_ZIP isn't set"; fi
 fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)

@@ -44,18 +44,14 @@ void game_start(void) {
 void game_back(void) { arc_parts_start(&parts, 24, BUDGET_US, 4); }
 
 // ---- the controls -------------------------------------------------------------------------
-// The game's own RAM: the car's speed (F080, 0 when it stands and 27xx at
-// the top of either gear), and the coins a credit takes (F42B, kept in the
-// battery-backed RAM; the cabinet comes with 2).
-#define SPEED   0x80
+// The game's own RAM: the car's speed (F081, a word: 0 when it stands, 9FC
+// at the top of low gear and 13FC of high, 100 being a line of the road a
+// frame), and the coins a credit takes (F42B, kept in the battery-backed
+// RAM; the cabinet comes with 2).
 #define COINS_1 0x42B
 bool game_auto_gear, game_two_coins, game_hold;
 
-bool game_playing(void) {
-    for (int o = 0; o < 0x200; o += 4)
-        if (spy.spr[o] && spy.spr[o + 2] == 0x21) return true;         // the car's front half
-    return false;
-}
+bool game_playing(void) { return spy.work[3] != 0x80; }         // (F003: 80 when no game is on)
 
 // The first weapon there is. Each one's lamp is its button's bit (spy.h).
 static uint32_t weapon(void) {
@@ -65,20 +61,22 @@ static uint32_t weapon(void) {
     return 0;
 }
 
+unsigned game_speed(void) { return spy.work[0x81] | (unsigned)spy.work[0x82] << 8; }
+
 static void controls(const game_in_t *in) {
     static bool shift_was;
     const bool press = in->shift && !shift_was;
     shift_was = in->shift;
     uint32_t b = spy.in & SPY_GEAR;                     // (a lever: it stays where it's put)
     if (game_auto_gear) {
-        if (spy.work[SPEED] >= 0x27) b = SPY_GEAR;
+        if (game_speed() >= 0x980) b = SPY_GEAR;
         if (in->shift) b |= weapon();
     } else if (press) {
         b ^= SPY_GEAR;
     }
     // The car can't pull away in high gear, and nobody can see the lever
     // here, so it drops to low whenever the car has stopped.
-    if (!spy.work[SPEED] && !spy.work[SPEED + 1]) b &= ~(uint32_t)SPY_GEAR;
+    if (!game_speed()) b &= ~(uint32_t)SPY_GEAR;
     if (arc_coin(&coin, in->coin)) b |= SPY_COIN1;
     if (in->van) b |= SPY_START;
     if (in->gun) b |= SPY_GUN;

@@ -11,6 +11,7 @@
 #include "arcade/arcdac.h"
 #include "spy.h"
 #include "spycsd.h"
+#include "pilot.h"
 #include "spyvid.h"
 
 static FILE *taps;
@@ -35,9 +36,53 @@ static uint32_t rgb9(unsigned p) {
     return P3(r) << 16 | P3(g) << 8 | P3(b);
 }
 
+// pilot.h at the wheel from -pilot FRAME on: the coins and start too. What
+// it changes goes to -record FILE as a script for MAME and for this.
+static bool gear;                       // a press of the gear shift, seen a frame later
+static void drive(const char *recf) {
+    static FILE *rec;
+    static pilot_t p;
+    static struct { const char *n; uint32_t m, v, field; } k[] = {{"coin", SPY_COIN1, 0, 1}, {"start", SPY_START, 0, 4}, {"gun", SPY_GUN, 0, 0x10},
+        {"oil", SPY_OIL, 0, 1}, {"smoke", SPY_SMOKE, 0, 8}, {"missile", SPY_MISSILE, 0, 2}};
+    static uint32_t idle;
+    if (recf && !rec) rec = fopen(recf, "w");
+    pilot(&p);
+    idle = p.on ? 0 : idle + 1;
+    const uint32_t c = idle % 400;
+    uint32_t want = 0;
+    if (!p.on && idle > 200) want = (c > 250 && c < 256) || (c > 270 && c < 276) ? SPY_COIN1 : c > 310 && c < 316 ? SPY_START : 0;
+    if (p.on) {
+        if ((done >> 3 & 3) == 0) want |= SPY_GUN;
+        if ((done & 127) < 6) want |= (uint32_t)(spy.lamps & 15) << 8;          // what's lit: oil, missiles, the van, smoke
+    }
+    for (unsigned i = 0; i < sizeof k / sizeof *k; i++) {
+        const uint32_t v = want & k[i].m ? k[i].field : 0;
+        if (v != k[i].v && rec) fprintf(rec, "%u %s %x\n", done, k[i].n, v);
+        k[i].v = v;
+        spy.in = v ? spy.in | k[i].m : spy.in & ~k[i].m;
+    }
+    const int aim = SPY_WHEEL_MID + p.steer * (SPY_WHEEL_RIGHT - SPY_WHEEL_MID);
+    const int w = spy.wheel < aim - 24 ? spy.wheel + 24 : spy.wheel > aim + 24 ? spy.wheel - 24 : aim;
+    if (w != spy.wheel && rec) fprintf(rec, "%u wheel %x\n", done, w);
+    spy.wheel = (uint8_t)w;
+    const int g = p.on ? spy.gas > 0xEF ? 0xFF : spy.gas + 16 : SPY_GAS_UP;
+    if (g != spy.gas && rec) fprintf(rec, "%u gas %x\n", done, g);
+    spy.gas = (uint8_t)g;
+    static uint32_t pressed;
+    const unsigned spd = spy.work[0x81] | (unsigned)spy.work[0x82] << 8;         // (game_speed())
+    const bool high = spy.in & SPY_GEAR, want_high = spd >= 0x980 ? true : !spd ? false : high;
+    if (pressed == done - 2 && rec) fprintf(rec, "%u gear 0\n", done);
+    if (want_high != high && done > pressed + 6) {
+        gear = true;
+        pressed = done;
+        if (rec) fprintf(rec, "%u gear 10\n", done);
+    }
+    if (rec) fflush(rec);
+}
+
 int main(int argc, char **argv) {
-    const char *script = NULL, *dumpf = NULL, *pixf = NULL, *wavf = NULL, *tapf = NULL, *nv = NULL;
-    uint32_t frames = argc > 2 ? (uint32_t)atoi(argv[2]) : 0, every = 1;
+    const char *script = NULL, *dumpf = NULL, *pixf = NULL, *wavf = NULL, *tapf = NULL, *nv = NULL, *recf = NULL;
+    uint32_t frames = argc > 2 ? (uint32_t)atoi(argv[2]) : 0, every = 1, pilot_from = 0;
     for (int i = 3; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "-script")) script = argv[i + 1];
         else if (!strcmp(argv[i], "-dump")) dumpf = argv[i + 1];
@@ -46,6 +91,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-taps")) tapf = argv[i + 1];
         else if (!strcmp(argv[i], "-wav")) wavf = argv[i + 1];
         else if (!strcmp(argv[i], "-nvram")) nv = argv[i + 1];
+        else if (!strcmp(argv[i], "-record")) recf = argv[i + 1];
+        else if (!strcmp(argv[i], "-pilot")) pilot_from = (uint32_t)atoi(argv[i + 1]);
     }
     static uint8_t zip[1 << 20], buf[ROM_SPARE];
     FILE *f = argc > 2 ? fopen(argv[1], "rb") : NULL;
@@ -113,7 +160,6 @@ int main(int argc, char **argv) {
             memcpy(shown, drawn, sizeof shown);
         }
         // (MAME's gear shift is a toggle: a press flips it, and the port shows it a frame after a plain button)
-        static bool gear;
         if (gear) spy.in ^= SPY_GEAR;
         gear = false;
         for (int i = 0; i < s.n; i++) {
@@ -128,6 +174,7 @@ int main(int argc, char **argv) {
             for (unsigned k = 0; k < sizeof key / sizeof *key; k++)
                 if (!strcmp(n, key[k].n)) spy.in = v ? spy.in | key[k].m : spy.in & ~key[k].m;
         }
+        if (pilot_from && done >= pilot_from) drive(recf);
         if (dump) {
             mc_begin(dump, "SHFR", done);
             mc_bytes(dump, spy.vid, sizeof spy.vid);

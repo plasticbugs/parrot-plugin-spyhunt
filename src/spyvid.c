@@ -31,11 +31,15 @@ static const struct { uint16_t c; uint8_t tms; } picks[] = {
 };
 static uint8_t tms_of[512];             // a 9-bit colour's, 0 until it's first needed
 
-// The scenery's own: the snow (white, where the same light grey on a car is
-// grey) and the verges beside it, so the road's edge shows.
+// The scenery's own, where the same colour on a car is another one: the
+// verge always apart from the ground beside it and from the road, and the
+// trees in one colour a season. {pen, the board's colour, the console's}
 static const struct { uint8_t pen; uint16_t c; uint8_t tms; } ground[] = {
-    {7, C9(5, 5, 5), 15}, {5, C9(3, 3, 3), 1}, {14, C9(2, 2, 2), 1}, {11, C9(0, 2, 2), 14}, {3, C9(0, 4, 6), 14},
+    {5, C9(4, 4, 3), 14}, {7, C9(4, 3, 2), 10},                         // autumn: a grey verge, yellow ground
+    {7, C9(5, 5, 5), 15}, {5, C9(3, 3, 3), 1}, {14, C9(2, 2, 2), 1},    // snow: white, a dark line, the grey road
 };
+// what the trees' shadows (pens 9 and 11) are: by pen 11's colour
+static const struct { uint16_t c; uint8_t tms; } trees[] = {{C9(4, 1, 0), 6}, {C9(0, 2, 2), 4}, {C9(0, 2, 0), 1}};
 
 static uint8_t tms9(unsigned c) {
     c &= 511;
@@ -177,6 +181,8 @@ void HOT(vid_begin)(const spy_pic_t *p) {
     for (unsigned i = 0; i < sizeof ground / sizeof *ground; i++)
         if (p->pal[48 + ground[i].pen] == ground[i].c) bg[ground[i].pen] = ground[i].tms;
     bg[3] = bg[1] = bg[7];
+    for (unsigned i = 0; i < sizeof trees / sizeof *trees; i++)
+        if (p->pal[48 + 11] == trees[i].c) bg[9] = bg[11] = trees[i].tms;
     if (p->pal[48 + 1] == C9(7, 6, 1) && p->pal[48 + 5]) bg[1] = 11;        // (but the lane marks on a dirt road are the same pen)
     for (int i = 0; i < 256; i++) {
         v.two[i] = (uint16_t)(bg[i >> 4] | bg[i & 15] << 8);

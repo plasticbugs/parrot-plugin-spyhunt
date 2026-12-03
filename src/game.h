@@ -37,5 +37,6 @@ extern bool game_hold;                  // true: no picture work in the next lis
 void game_init(void);                   // the screen and the sound, once
 void game_start(void);                  // the ROMs decoded, spy.work and spy.dips set: power on
 void game_back(void);                   // the settings page has gone: the picture again
-bool game_playing(void);                // a car is on the road
+bool game_playing(void);                // a game is on
+unsigned game_speed(void);              // and its speed: 9FC the top of low gear, 13FC of high
 size_t game_list(uint8_t *list, const game_in_t *in);   // the next list (CVF_LIST_MAX of room): its length
