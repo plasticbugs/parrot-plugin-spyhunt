@@ -1,0 +1,163 @@
+// host.c -- the board on the Mac, against MAME (tools/mame-compare): the
+// plugin's spy.c, spysnd.c and spycsd.c, run a frame at a time, with MAME's
+// input script, and the same records as spyhunt.desc.
+//
+//   host spyhunt.zip FRAMES [-script f] [-dump f] [-pix f -every n] [-taps f] [-wav f] [-nvram f]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../tools/mame-compare/mame_compare.h"
+#include "arcade/arcdac.h"
+#include "spy.h"
+#include "spycsd.h"
+#include "spyvid.h"
+
+static FILE *taps;
+static uint32_t done;
+static void ay_tap(int chip, unsigned addr, uint8_t v, uint64_t t) {
+    if (taps) mc_tap(taps, chip ? "ay1" : "ay0", done, addr, v, (uint32_t)(t / SPY_HZ), (int64_t)(t % SPY_HZ * 25000000000ull / 3));
+}
+
+void ref_draw(const spy_pic_t *p, uint32_t *rgb);       // ref.c: all 480 x 480, as MAME draws it
+void ref_load(const uint8_t *zip, uint32_t size, uint8_t *buf, uint32_t max);
+
+static spy_pic_t pic;
+static bool vb;
+void spy_vblank(void) {
+    spy_snapshot(&pic);
+    vb = true;
+}
+
+static uint32_t rgb9(unsigned p) {
+    const unsigned r = p >> 6 & 7, g = p & 7, b = p >> 3 & 7;
+#define P3(v) ((v) << 5 | (v) << 2 | (v) >> 1)
+    return P3(r) << 16 | P3(g) << 8 | P3(b);
+}
+
+int main(int argc, char **argv) {
+    const char *script = NULL, *dumpf = NULL, *pixf = NULL, *wavf = NULL, *tapf = NULL, *nv = NULL;
+    uint32_t frames = argc > 2 ? (uint32_t)atoi(argv[2]) : 0, every = 1;
+    for (int i = 3; i + 1 < argc; i += 2) {
+        if (!strcmp(argv[i], "-script")) script = argv[i + 1];
+        else if (!strcmp(argv[i], "-dump")) dumpf = argv[i + 1];
+        else if (!strcmp(argv[i], "-pix")) pixf = argv[i + 1];
+        else if (!strcmp(argv[i], "-every")) every = (uint32_t)atoi(argv[i + 1]);
+        else if (!strcmp(argv[i], "-taps")) tapf = argv[i + 1];
+        else if (!strcmp(argv[i], "-wav")) wavf = argv[i + 1];
+        else if (!strcmp(argv[i], "-nvram")) nv = argv[i + 1];
+    }
+    static uint8_t zip[1 << 20], buf[0x10000];
+    FILE *f = argc > 2 ? fopen(argv[1], "rb") : NULL;
+    if (!f) {
+        fprintf(stderr, "host spyhunt.zip FRAMES ...\n");
+        return 1;
+    }
+    const uint32_t size = (uint32_t)fread(zip, 1, sizeof zip, f);
+    fclose(f);
+    for (int g = 0; g < ROM_GROUPS; g++) {
+        arc_rom_t roms[8];
+        const int n = rom_group(g, roms, buf);
+        if (arc_roms_take_mem(zip, size, roms, n, 0, buf + ROM_SCRATCH, ROM_ROOM - ROM_SCRATCH) != ARC_ROMS_ALL(n)) {
+            fprintf(stderr, "ROM group %d isn't in %s\n", g, argv[1]);
+            return 1;
+        }
+        rom_decode(g, buf);
+    }
+    ref_load(zip, size, buf, sizeof buf);
+    if (nv && (f = fopen(nv, "rb"))) {
+        if (fread(spy.work, 1, sizeof spy.work, f) != sizeof spy.work) fprintf(stderr, "a short NVRAM\n");
+        fclose(f);
+    }
+    mc_script_t s;
+    if (mc_script_load(script, &s) != 0) {
+        perror(script);
+        return 1;
+    }
+    FILE *dump = dumpf ? fopen(dumpf, "wb") : NULL, *pix = pixf ? fopen(pixf, "wb") : NULL, *wav = wavf ? fopen(wavf, "wb") : NULL;
+    taps = tapf ? fopen(tapf, "w") : NULL;
+    if (pixf) mc_pix_rot(pixf, 90, 0, 0);
+    spy_ay_hook = ay_tap;
+    spy.wheel = SPY_WHEEL_MID;
+    spy.gas = SPY_GAS_UP;
+    spy.dips = 0xFD;
+    spy_init();
+    static uint32_t shown[480 * 480], drawn[480 * 480];
+    static int16_t pcm[ARC_PCM_N];
+    uint64_t made = 0;
+    for (done = 0; done < frames;) {
+        vb = false;
+        // to the VBLANK, and no further (each record is the board as it is then)
+        spy_run_to((uint64_t)(done + 1) * SPY_FRAME_U);
+        if (!vb) {
+            fprintf(stderr, "no VBLANK in frame %u\n", done + 1);
+            return 1;
+        }
+        done++;
+        if (pix && done % every == 0) mc_pix(pix, done, 480, 480, shown);
+        if (pix && (done + 1) % every == 0) {
+            ref_draw(&pic, drawn);
+            memcpy(shown, drawn, sizeof shown);
+        }
+        // (MAME's gear shift is a toggle: a press flips it, and the port shows it a frame after a plain button)
+        static bool gear;
+        if (gear) spy.in ^= SPY_GEAR;
+        gear = false;
+        for (int i = 0; i < s.n; i++) {
+            if (s.ev[i].frame != done) continue;
+            const char *n = s.ev[i].name;
+            const unsigned v = s.ev[i].value;
+            static const struct { const char *n; uint32_t m; } key[] = {{"coin", SPY_COIN1}, {"oil", SPY_OIL},
+                {"missile", SPY_MISSILE}, {"start", SPY_START}, {"smoke", SPY_SMOKE}, {"gun", SPY_GUN}};
+            if (!strcmp(n, "wheel")) spy.wheel = (uint8_t)v;
+            else if (!strcmp(n, "gas")) spy.gas = (uint8_t)v;
+            else if (!strcmp(n, "gear")) gear = v != 0;
+            for (unsigned k = 0; k < sizeof key / sizeof *key; k++)
+                if (!strcmp(n, key[k].n)) spy.in = v ? spy.in | key[k].m : spy.in & ~key[k].m;
+        }
+        if (dump) {
+            mc_begin(dump, "SHFR", done);
+            mc_bytes(dump, spy.vid, sizeof spy.vid);
+            mc_bytes(dump, spy.alpha, sizeof spy.alpha);
+            mc_bytes(dump, spy.work, sizeof spy.work);
+            mc_bytes(dump, spy.spr, sizeof spy.spr);
+            uint32_t c[64];
+            for (int i = 0; i < 64; i++) c[i] = rgb9(spy.pal[i]);
+            mc_palette(dump, c, 64);
+            mc_u16(dump, spy.sx);
+            mc_u16(dump, spy.sy);
+            mc_u8(dump, spy.mux);
+            mc_u8(dump, spy.op4);
+            for (int cpu = 0; cpu < 2; cpu++) {
+                spy_regs_t r;
+                spy_get_regs(cpu, &r);
+                mc_u16(dump, r.pc); mc_u16(dump, r.sp); mc_u16(dump, r.af); mc_u16(dump, r.bc);
+                mc_u16(dump, r.de); mc_u16(dump, r.hl); mc_u16(dump, r.ix); mc_u16(dump, r.iy);
+                if (cpu == 0) {
+                    mc_bytes(dump, spy.snd_ram, sizeof spy.snd_ram);
+                    mc_bytes(dump, spy.latch, 4);
+                    mc_u8(dump, spy.status);
+                }
+            }
+            static uint8_t csd_ram[0x1000];     // (the 68000's own RAM: spycsd.c keeps it another way)
+            mc_bytes(dump, csd_ram, sizeof csd_ram);
+            mc_u8(dump, 0);
+            mc_u16(dump, 0);
+        }
+        // the sound: lists of samples, two a frame, a little behind the board
+        if (wav) {
+            const uint64_t have = spy_time() / (SPY_HZ / 1000);         // ms
+            while ((made + 1) * 1686 / 100 + 4 < have) {
+                snd_samples(pcm, ARC_PCM_N);
+                fwrite(pcm, 2, ARC_PCM_N, wav);
+                made++;
+            }
+        }
+    }
+    if (dump) fclose(dump);
+    if (pix) fclose(pix);
+    if (wav) fclose(wav);
+    if (taps) fclose(taps);
+    printf("%u frames, %u resets\n", done, spy.resets);
+    return 0;
+}
