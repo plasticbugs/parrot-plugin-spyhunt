@@ -1,0 +1,40 @@
+# spyhunt.desc -- Spy Hunter (MAME's spyhunt) for tools/mame-compare: the
+# RAM of the three CPUs, the driver's scroll and latches, the sound boards'
+# latches, the inputs, and the sound chips' writes.
+system spyhunt
+magic SHFR
+fps 30
+frames 900
+pixevery 15
+
+share "background RAM" :videoram 0x0000 0x07ff
+share "alpha RAM" :spyhunt_alpha 0x0000 0x03ff
+share "work RAM" :nvram 0x0000 0x07ff
+share "sprite RAM" :spriteram 0x0000 0x01ff
+palette "pens" :palette 0 63
+item "scroll x" : m_spyhunt_scrollx 0 0 2
+item "scroll y" : m_spyhunt_scrolly 0 0 2
+item "input mux" : m_input_mux 0 0
+item "last op4" : m_last_op4 0 0
+regs "main CPU registers" :maincpu PC:2 SP:2 AF:2 BC:2 DE:2 HL:2 IX:2 IY:2
+range "SSIO RAM" :ssio:cpu program 0x8000 0x83ff
+item "SSIO latches" :ssio m_data 0 3
+item "SSIO status" :ssio m_status 0 0
+regs "SSIO CPU registers" :ssio:cpu PC:2 SP:2 AF:2 BC:2 DE:2 HL:2 IX:2 IY:2
+range "CSD RAM" :csd:cpu program 0x1c000 0x1cfff
+item "CSD status" :csd m_status 0 0
+item "CSD DAC" :csd m_dacval 0 0 2
+
+tap ay0 :ssio:cpu program 0xa000 0xafff
+tap ay1 :ssio:cpu program 0xb000 0xbfff
+
+input coin :ssio:IP0 0x01
+input gear :ssio:IP0 0x10
+input oil :ssio:IP1 0x01
+input missile :ssio:IP1 0x02
+input start :ssio:IP1 0x04
+input smoke :ssio:IP1 0x08
+input gun :ssio:IP1 0x10
+# the wheel (34-B4, middle 74) and the pedal (30 up, FF down): analog, set by mc.sh
+input wheel :ssio:IP2.ALT 0xff
+input gas :ssio:IP2 0xff
