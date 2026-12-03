@@ -20,6 +20,16 @@ extern uint8_t vid_spr[256][16][8];     // a sprite is 16 x 16, the same
 extern uint8_t vid_alpha[256][8];       // a character is 8 x 8, 1 bit a pixel, in one colour:
 extern uint8_t vid_alpha_pen[256];      // 1 green, 2 blue, 3 white (0: an empty one)
 
+// ---- the console's picture ------------------------------------------------------------------
+// 240 x 240 comes to 192 x 192 (4 of every 5 lines and columns), in the
+// middle of the console's 256 across. The text is drawn over it at its own
+// size, so it can be read.
+#define VID_W    192
+#define VID_LEFT 32
+void vid_ready(void);                           // once the ROMs are decoded: the sprites brought to 13 x 13
+void vid_begin(const spy_pic_t *p);             // a new picture: its colours, scroll and sprites worked out
+void vid_band(const spy_pic_t *p, int band, uint8_t px[8][256]);        // 8 lines of it, TMS9918 colours
+
 // ---- the ROMs ---------------------------------------------------------------------------
 // In groups, so a small scratch buffer is enough: ROM_SCRATCH for a group's
 // files, and a zip's packed pieces after them.

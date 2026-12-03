@@ -65,6 +65,19 @@ int main(int argc, char **argv) {
         rom_decode(g, buf);
     }
     ref_load(zip, size, buf, sizeof buf);
+    if (getenv("ROMS_OUT")) {           // the ROMs as the plugin has them in RAM, for the bench (armcount's --load)
+        static const struct { const char *n; const void *p; size_t size; } a[] = {{"spy_rom", spy_rom, sizeof spy_rom},
+            {"spy_snd_rom", spy_snd_rom, sizeof spy_snd_rom}, {"spy_csd_rom", spy_csd_rom, sizeof spy_csd_rom},
+            {"vid_bg", vid_bg, sizeof vid_bg}, {"vid_spr", vid_spr, sizeof vid_spr}, {"vid_alpha", vid_alpha, sizeof vid_alpha},
+            {"vid_alpha_pen", vid_alpha_pen, sizeof vid_alpha_pen}};
+        for (unsigned i = 0; i < sizeof a / sizeof *a; i++) {
+            char path[512];
+            snprintf(path, sizeof path, "%s/%s", getenv("ROMS_OUT"), a[i].n);
+            FILE *o = fopen(path, "wb");
+            if (!o || fwrite(a[i].p, 1, a[i].size, o) != a[i].size) return 1;
+            fclose(o);
+        }
+    }
     if (nv && (f = fopen(nv, "rb"))) {
         if (fread(spy.work, 1, sizeof spy.work, f) != sizeof spy.work) fprintf(stderr, "a short NVRAM\n");
         fclose(f);
