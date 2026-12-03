@@ -334,6 +334,7 @@ void HOT(spy_run_to)(uint64_t t) {
             to = mt + 8000;
         }
         int n = to > mt ? (int)((to - mt) / SPY_MAIN_U) : 0;
+        if (waiting && mz.irq) waiting = false;         // (an event came as the loop began: its interrupt is next)
         if (waiting) {
             // whole turns of the loop at 3CF9 (43 cycles, 4 opcodes), as many as fit before the event
             const int turns = n / 43;

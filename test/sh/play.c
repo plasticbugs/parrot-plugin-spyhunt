@@ -110,8 +110,20 @@ int main(int argc, char **argv) {
             fwrite(h, 1, 9, lists_f);
             fwrite(list, 1, len, lists_f);
         }
+        // The console's tables. The heal marks a few bytes a list as unknown
+        // by the opposite of what they should be, so vram_pat and vram_col
+        // can't be shown as they are: those bytes keep what was sent last.
+        static uint8_t tv_pat[ARC_BYTES], tv_col[ARC_BYTES];
+        for (int i = 0; ppm && i < ARC_BYTES; i++) {
+            if (game_screen.vram_pat[i] != (uint8_t)~game_screen.want_pat[i]) tv_pat[i] = game_screen.vram_pat[i];
+            if (game_screen.vram_col[i] != (uint8_t)~game_screen.want_col[i]) tv_col[i] = game_screen.vram_col[i];
+        }
         if (ppm && n % every == 0) {
-            arc_screen_shown(&game_screen, shown);
+            static arc_screen_t tv;
+            tv = game_screen;
+            memcpy(tv.vram_pat, tv_pat, sizeof tv_pat);
+            memcpy(tv.vram_col, tv_col, sizeof tv_col);
+            arc_screen_shown(&tv, shown);
             char path[512];
             snprintf(path, sizeof path, "%s/p%05u.ppm", ppm, n);
             FILE *f = fopen(path, "wb");
