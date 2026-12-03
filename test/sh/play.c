@@ -6,7 +6,14 @@
 // (-pilot: from that frame pilot.h drives)
 // The ROMs come decoded from $ROMS_IN (host.c's ROMS_OUT). The script is
 // host.c's, with frames (30 a second): left right up down gun missile oil
-// smoke van gear coin start, 1 down and 0 up.
+// smoke van gear coin start, 1 down and 0 up. In the environment:
+//   AUTO=1     automatic gears
+//   TIMER=1    the game's timer held, to see the later stages
+//   WEAPONS=1  the car given its weapons every 50 frames, and their counts printed
+//   STAGES=1   when the season changes; LAMPS=1 the weapons' lamps as they change
+// The ppm pictures are drawn from the lists' copy of the console's tables.
+// A few bytes the heal is sending again can show wrong in them, and don't on
+// the console: for an exact picture, give -lists' file to tools/mame-replay.sh.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +68,7 @@ int main(int argc, char **argv) {
     game_in_t in = {0};
     spy.dips = 0xFD;
     game_start();
+    game_auto_gear = getenv("AUTO") != NULL;
     uint32_t last_pic = 0, last_bytes = 0, ms = 0;
     for (uint32_t n = 1; n <= lists; n++) {
         for (int i = 0; i < s.n; i++) {
@@ -83,7 +91,7 @@ int main(int argc, char **argv) {
         if (pilot_from && spy.frames >= pilot_from) {
             pilot(&pl);
             in.up = true;
-            in.shift = game_speed() >= 0x980 && !(spy.in & SPY_GEAR);
+            in.shift = !game_auto_gear && game_speed() >= 0x980 && !(spy.in & SPY_GEAR);
             in.left = pl.steer < 0;
             in.right = pl.steer > 0;
             in.gun = (spy.frames >> 3 & 3) == 0;
@@ -92,8 +100,14 @@ int main(int argc, char **argv) {
             if (!pl.on && (spy.frames + 350) % 400 < 4) in.van = true;
         }
         if (getenv("TIMER") && spy.work[3] != 0x80 && spy.work[0x37F] == 8) spy.work[0x37F] = 9;        // (to see the later stages: the timer held, so the cars don't run out)
+        if (getenv("WEAPONS") && spy.work[3] != 0x80 && spy.frames % 50 == 0) {        // (to see the weapons without the van: F012 has which, and 3 of each)
+            spy.work[0x12] |= 0x8A;
+            spy.work[0xFE] = spy.work[0xD2] = spy.work[0xD4] = 3;
+        }
+        if (getenv("WEAPONS") && n % 2 == 0 && spy.frames % 10 == 5)
+            printf("frame %u: oil %u, missiles %u, smoke %u, lamps %02X\n", spy.frames, spy.work[0xD2], spy.work[0xFE], spy.work[0xD4], spy.lamps);
         const size_t len = game_list(list, &in);
-        if (getenv("STAGES")) {                 // the seasons (the palette's place in the ROM) and the boat, as they come
+        if (getenv("STAGES")) {                 // the seasons, as they come (the palette's place in the ROM)
             static uint32_t was;
             const uint32_t now = spy.work[0xA7] | (uint32_t)spy.work[0xA8] << 8;
             if (now != was) printf("list %u frame %u: palette %04X\n", n, spy.frames, now);
