@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "font8.h"
-#include "pico/platform.h"
+#include "hot.h"
 #include "spyvid.h"
 
 #define BUDGET_US 12500                 // of the list's 16,770, for the board and the picture's bands
@@ -25,34 +25,68 @@ static uint8_t px[8][256];
 
 void spy_vblank(void) { spy_snapshot(&pic[arc_run_vblank(&game_run, spy_time())]); }
 
-void game_start(void) {
+void game_init(void) {
     arc_screen_init(&game_screen);
     arc_heal_init(&game_heal);
     arc_dac_init(&dac);
-    coin = (arc_coin_t){0};
-    spy.wheel = SPY_WHEEL_MID;
-    spy.gas = SPY_GAS_UP;
-    arc_run_start(&game_run, 0, ARC_CYCLES_Q16(SPY_HZ), LEAD_U, 8);
-    arc_parts_start(&parts, 24, BUDGET_US, 4);
-    spy_init();
 }
 
+void game_start(void) {
+    coin = (arc_coin_t){0};
+    spy.in = 0;
+    spy.wheel = SPY_WHEEL_MID;
+    spy.gas = SPY_GAS_UP;
+    spy_init();
+    arc_run_start(&game_run, spy_time(), ARC_CYCLES_Q16(SPY_HZ), LEAD_U, 8);
+    game_back();
+}
+
+void game_back(void) { arc_parts_start(&parts, 24, BUDGET_US, 4); }
+
 // ---- the controls -------------------------------------------------------------------------
+// The game's own RAM: the car's speed (F080, 0 when it stands and 27xx at
+// the top of either gear), and the coins a credit takes (F42B, kept in the
+// battery-backed RAM; the cabinet comes with 2).
+#define SPEED   0x80
+#define COINS_1 0x42B
+bool game_auto_gear, game_two_coins, game_hold;
+
+bool game_playing(void) {
+    for (int o = 0; o < 0x200; o += 4)
+        if (spy.spr[o] && spy.spr[o + 2] == 0x21) return true;         // the car's front half
+    return false;
+}
+
+// The first weapon there is. Each one's lamp is its button's bit (spy.h).
+static uint32_t weapon(void) {
+    static const uint32_t order[3] = {SPY_MISSILE, SPY_SMOKE, SPY_OIL};
+    for (int i = 0; i < 3; i++)
+        if (spy.lamps & order[i] >> 8) return order[i];
+    return 0;
+}
+
 static void controls(const game_in_t *in) {
-    static bool gear_was;
-    uint32_t b = spy.in & SPY_GEAR;
-    if (in->gear && !gear_was) b ^= SPY_GEAR;           // (a lever: it stays where it's put)
-    gear_was = in->gear;
+    static bool shift_was;
+    const bool press = in->shift && !shift_was;
+    shift_was = in->shift;
+    uint32_t b = spy.in & SPY_GEAR;                     // (a lever: it stays where it's put)
+    if (game_auto_gear) {
+        if (spy.work[SPEED] >= 0x27) b = SPY_GEAR;
+        if (in->shift) b |= weapon();
+    } else if (press) {
+        b ^= SPY_GEAR;
+    }
     // The car can't pull away in high gear, and nobody can see the lever
-    // here, so it drops to low whenever the car has stopped (F080, its speed).
-    if (!spy.work[0x80] && !spy.work[0x81]) b &= ~(uint32_t)SPY_GEAR;
+    // here, so it drops to low whenever the car has stopped.
+    if (!spy.work[SPEED] && !spy.work[SPEED + 1]) b &= ~(uint32_t)SPY_GEAR;
     if (arc_coin(&coin, in->coin)) b |= SPY_COIN1;
-    if (in->start || in->van) b |= SPY_START;
+    if (in->van) b |= SPY_START;
     if (in->gun) b |= SPY_GUN;
     if (in->missile) b |= SPY_MISSILE;
     if (in->oil) b |= SPY_OIL;
     if (in->smoke) b |= SPY_SMOKE;
     spy.in = b;
+    if (spy.frames > 60) spy.work[COINS_1] = game_two_coins ? 2 : 1;    // (once the game has looked its RAM over)
     // the wheel follows the stick and comes back to the middle
     int want = SPY_WHEEL_MID;
     if (in->wheel) want += in->wheel * (SPY_WHEEL_RIGHT - SPY_WHEEL_MID) / 2048;
@@ -61,7 +95,7 @@ static void controls(const game_in_t *in) {
     const int step = in->wheel ? 64 : 12;
     w = w < want - step ? w + step : w > want + step ? w - step : want;
     spy.wheel = (uint8_t)w;
-    // the pedal: up is the gas
+    // the pedal stays where it is until the stick moves it
     int g = spy.gas;
     if (in->up != in->down) g += in->up ? 8 : -12;
     spy.gas = (uint8_t)(g < SPY_GAS_UP ? SPY_GAS_UP : g > SPY_GAS_DOWN ? SPY_GAS_DOWN : g);
@@ -88,7 +122,7 @@ static void sign(int i, uint8_t b[8][256]) {
         }
 }
 
-static void __not_in_flash_func(band)(int b) {
+static void HOT(band)(int b) {
     vid_band(drawing, b, px);
     for (int i = 0; i < SIGNS; i++)
         if (signs[i].row == b) sign(i, px);
@@ -98,12 +132,14 @@ static void __not_in_flash_func(band)(int b) {
     arc_screen_band(&game_screen, (unsigned)b);
 }
 
-size_t __not_in_flash_func(game_list)(uint8_t *list, const game_in_t *in) {
+size_t HOT(game_list)(uint8_t *list, const game_in_t *in) {
     const uint32_t t0 = game_us();
     controls(in);
     spy_run_to(arc_run_next(&game_run));
     snd_samples(pcm, ARC_PCM_N);
-    if (arc_parts_idle(&parts)) {
+    if (game_hold) {
+        arc_run_wait(&game_run);
+    } else if (arc_parts_idle(&parts)) {
         const int k = arc_run_picture(&game_run, arc_heal_busy(&game_heal, &game_screen));
         if (k >= 0) {
             drawing = &pic[k];
@@ -113,7 +149,7 @@ size_t __not_in_flash_func(game_list)(uint8_t *list, const game_in_t *in) {
     } else {
         arc_run_wait(&game_run);
     }
-    while (arc_parts_next(&parts, t0, game_us())) {
+    while (!game_hold && arc_parts_next(&parts, t0, game_us())) {
         band(parts.next);
         if (arc_parts_done(&parts, game_us())) arc_screen_done(&game_screen);
     }

@@ -17,7 +17,7 @@
 
 #include <string.h>
 
-#include "pico/platform.h"
+#include "hot.h"
 
 #define T_SAMPLE  528                   // a sample, the 8 voices
 #define T_RECORD  604                   // and a new record
@@ -192,7 +192,7 @@ static void obey(csd_t *c, uint32_t t, uint8_t v) {
 }
 
 // a write to the DAC, and when the next one is (false: a tune started instead)
-static bool __not_in_flash_func(sample)(csd_t *c) {
+static bool HOT(sample)(csd_t *c) {
     if (c->mode == 1) {
         const uint8_t *const rom = c->rom;
         unsigned s = 0;
@@ -254,7 +254,7 @@ static bool __not_in_flash_func(sample)(csd_t *c) {
     return true;
 }
 
-float __not_in_flash_func(csd_mean)(csd_t *c, uint32_t t1) {
+float HOT(csd_mean)(csd_t *c, uint32_t t1) {
     const uint32_t t0 = c->t;
     if (t1 == t0) return c->level;
     uint32_t t = t0, sum = 0;

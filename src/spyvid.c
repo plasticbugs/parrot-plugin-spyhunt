@@ -8,9 +8,8 @@
 #include <string.h>
 
 #include "arcade/arcscreen.h"
-#include "pico/platform.h"
+#include "hot.h"
 
-#define HOT(name) __not_in_flash_func(name)
 #define EDGE_V 12                       // lines an edge is smoothed over, above and below
 #define SPR 13                          // a sprite's size on the console
 
@@ -216,7 +215,7 @@ static void HOT(background)(const spy_pic_t *p, int r, uint8_t *out) {
     uint16_t buf[8 * 17];
     uint16_t *b = buf;
     for (int k = 0; k < 16; k++) {
-        const unsigned row = (Y >> 4) - (unsigned)k & 31;
+        const unsigned row = ((Y >> 4) - (unsigned)k) & 31;
         const unsigned d = map[(row & 15) | (row & 16) << 6];
         const uint8_t *const t = vid_bg[(d & 0x3F) | (d >> 1 & 0x40)][line];
         if (d & 0x40) {

@@ -31,11 +31,19 @@ void vid_begin(const spy_pic_t *p);             // a new picture: its colours, s
 void vid_band(const spy_pic_t *p, int band, uint8_t px[8][256]);        // 8 lines of it, TMS9918 colours
 
 // ---- the ROMs ---------------------------------------------------------------------------
-// In groups, so a small scratch buffer is enough: ROM_SCRATCH for a group's
-// files, and a zip's packed pieces after them.
-#define ROM_GROUPS  14
-#define ROM_FILES   25
-#define ROM_SCRATCH 0x4000
-#define ROM_ROOM    (ROM_SCRATCH + 0x9000)      // and the biggest ROM packed, the same unpacked, and a directory
-int rom_group(int g, arc_rom_t *roms, uint8_t *scratch);        // group g's files (8 at most), and where they go
-void rom_decode(int g, const uint8_t *scratch);                 // once they're all there
+// In groups, through memory the game fills last: the sound board's and the
+// graphics' ROMs come to spy_rom and are decoded from there, then the main
+// program's 16 KB piece goes in place with the zip's pieces in the part of
+// spy_rom that's still free, and its 8 KB ones with theirs in `spare`
+// (ROM_SPARE bytes, whatever the plugin can lend).
+#define ROM_GROUPS 15
+#define ROM_FILES  25
+#define ROM_SPARE  0x5800                       // an 8 KB ROM packed, the same unpacked, and a directory
+typedef struct {
+    arc_rom_t roms[8];                          // the group's files and where each one goes
+    int n;
+    uint8_t *buf;                               // the room for the zip's pieces
+    uint32_t max;
+} rom_load_t;
+void rom_group(int g, rom_load_t *l, uint8_t *spare);
+void rom_decode(int g);                         // once they're all there

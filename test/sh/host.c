@@ -20,7 +20,7 @@ static void ay_tap(int chip, unsigned addr, uint8_t v, uint64_t t) {
 }
 
 void ref_draw(const spy_pic_t *p, uint32_t *rgb);       // ref.c: all 480 x 480, as MAME draws it
-void ref_load(const uint8_t *zip, uint32_t size, uint8_t *buf, uint32_t max);
+void ref_load(const uint8_t *zip, uint32_t size, uint8_t *spare);
 
 static spy_pic_t pic;
 static bool vb;
@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-wav")) wavf = argv[i + 1];
         else if (!strcmp(argv[i], "-nvram")) nv = argv[i + 1];
     }
-    static uint8_t zip[1 << 20], buf[0x10000];
+    static uint8_t zip[1 << 20], buf[ROM_SPARE];
     FILE *f = argc > 2 ? fopen(argv[1], "rb") : NULL;
     if (!f) {
         fprintf(stderr, "host spyhunt.zip FRAMES ...\n");
@@ -55,16 +55,16 @@ int main(int argc, char **argv) {
     }
     const uint32_t size = (uint32_t)fread(zip, 1, sizeof zip, f);
     fclose(f);
+    ref_load(zip, size, buf);
     for (int g = 0; g < ROM_GROUPS; g++) {
-        arc_rom_t roms[8];
-        const int n = rom_group(g, roms, buf);
-        if (arc_roms_take_mem(zip, size, roms, n, 0, buf + ROM_SCRATCH, ROM_ROOM - ROM_SCRATCH) != ARC_ROMS_ALL(n)) {
+        rom_load_t l;
+        rom_group(g, &l, buf);
+        if (arc_roms_take_mem(zip, size, l.roms, l.n, 0, l.buf, l.max) != ARC_ROMS_ALL(l.n)) {
             fprintf(stderr, "ROM group %d isn't in %s\n", g, argv[1]);
             return 1;
         }
-        rom_decode(g, buf);
+        rom_decode(g);
     }
-    ref_load(zip, size, buf, sizeof buf);
     if (getenv("ROMS_OUT")) {           // the ROMs as the plugin has them in RAM, for the bench (armcount's --load)
         static const struct { const char *n; const void *p; size_t size; } a[] = {{"spy_rom", spy_rom, sizeof spy_rom},
             {"spy_snd_rom", spy_snd_rom, sizeof spy_snd_rom}, {"spy_csd_rom", spy_csd_rom, sizeof spy_csd_rom},

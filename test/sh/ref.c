@@ -8,17 +8,17 @@
 
 static uint8_t bg[0x8000], spr[0x20000], alpha[0x1000];
 
-void ref_load(const uint8_t *zip, uint32_t size, uint8_t *buf, uint32_t max) {
+void ref_load(const uint8_t *zip, uint32_t size, uint8_t *spare) {
     // the same files as rom_group()'s, in MAME's places
-    static const uint32_t at[14] = {0, 0, 0, 0, 0, 0, 0x00000, 0x04000, 0x08000, 0x0C000, 0x10000, 0x14000, 0x18000, 0x1C000};
-    for (int g = 3; g < ROM_GROUPS; g++) {
-        arc_rom_t r[8];
-        const int n = rom_group(g, r, buf);
-        if (g <= 4) {
-            r[0].to = bg + (g - 3) * 0x2000;
-            r[1].to = bg + 0x4000 + (g - 3) * 0x2000;
-        } else r[0].to = g == 5 ? alpha : spr + at[g];
-        if (arc_roms_take_mem(zip, size, r, n, 0, buf + ROM_SCRATCH, max - ROM_SCRATCH) != ARC_ROMS_ALL(n)) exit(1);
+    static const uint32_t at[13] = {0, 0, 0, 0, 0, 0x00000, 0x04000, 0x08000, 0x0C000, 0x10000, 0x14000, 0x18000, 0x1C000};
+    for (int g = 2; g < 13; g++) {
+        rom_load_t l;
+        rom_group(g, &l, spare);
+        if (g <= 3) {
+            l.roms[0].to = bg + (g - 2) * 0x2000;
+            l.roms[1].to = bg + 0x4000 + (g - 2) * 0x2000;
+        } else l.roms[0].to = g == 4 ? alpha : spr + at[g];
+        if (arc_roms_take_mem(zip, size, l.roms, l.n, 0, l.buf, l.max) != ARC_ROMS_ALL(l.n)) exit(1);
     }
 }
 

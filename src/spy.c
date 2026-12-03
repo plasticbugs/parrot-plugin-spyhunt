@@ -10,10 +10,9 @@
 
 #include <string.h>
 
-#include "pico/platform.h"
+#include "hot.h"
 #include "z80lite/z80lite.h"
 
-#define HOT(name) __not_in_flash_func(name)
 
 uint8_t spy_rom[0xE000];
 uint8_t spy_snd_rom[0x2000];

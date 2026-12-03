@@ -17,20 +17,37 @@ set(BUILD_EPOCH 1796256000)
 set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
-add_executable(spy_hunter src/main.c)
-parrotcart_frames(spy_hunter)           # a whole picture every TV frame: the frame kernel
+add_executable(spy_hunter
+    src/main.c src/game.c
+    src/spy.c src/spycsd.c src/spysnd.c     # the board: the CPUs and the sound
+    src/spyvid.c src/spyrom.c               # its picture, and the ROMs decoded
+    ${PARROTCART_DIR}/lib/z80lite/z80lite.c
+    ${PARROTCART_DIR}/lib/ay8910/ay8910.c
+    ${PARROTCART_DIR}/lib/arcade/arclist.c ${PARROTCART_DIR}/lib/arcade/arcdac.c
+    ${PARROTCART_DIR}/lib/arcade/arcscreen.c ${PARROTCART_DIR}/lib/arcade/arcroms.c
+    ${PARROTCART_DIR}/lib/dips/dips.c ${PARROTCART_DIR}/lib/dips/dipscard.c
+    ${PARROTCART_SDK}/sdk/swzip.c)
+parrotcart_frames(spy_hunter BACK_TO_BACK)      # a whole list of samples and changes every 16.9 ms
 
-# The features (docs/features.md). Each one links its code, sets up the
-# USB port with only what it needs, and puts its flag in the .CVP's USES:
-#   PADS KEYBOARD MOUSE MIDI_IN   the USB port as a host, through a powered hub
-#   MIDI_OUT                      the USB port as a MIDI device, on a computer
-#   PSRAM                         the 8 MB PSRAM
-#   CARD                          the card: files and saves (a plugin with
-#                                 OPENS needs it to read its file)
-# To add one later, add its word here and its code to src/main.c.
+# What runs all the time is built for speed, the rest for size.
+target_compile_options(spy_hunter PRIVATE -O2)
+set_source_files_properties(
+    src/game.c src/spy.c src/spycsd.c src/spysnd.c src/spyvid.c
+    ${PARROTCART_DIR}/lib/z80lite/z80lite.c
+    ${PARROTCART_DIR}/lib/ay8910/ay8910.c
+    ${PARROTCART_DIR}/lib/arcade/arclist.c ${PARROTCART_DIR}/lib/arcade/arcdac.c
+    ${PARROTCART_DIR}/lib/arcade/arcscreen.c
+    PROPERTIES COMPILE_OPTIONS "-O3;-fno-data-sections")
+set_source_files_properties(
+    src/main.c src/spyrom.c
+    ${PARROTCART_DIR}/lib/arcade/arcroms.c ${PARROTCART_SDK}/sdk/swzip.c
+    PROPERTIES COMPILE_OPTIONS "-Os")
+
+# USB game pads, and the card for the ROMs, the settings and the high scores
 cvcart_features(spy_hunter PADS CARD)
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
 cvcart_plugin(spy_hunter ID parrotcart.spyhunt NAME "Spy Hunter" VERSION 0.1.0 BY "Parrot Cart"
+              NEEDS /ARCADE/spyhunt.zip USES dips
               ICON src/icon.txt README README.md FILE SPYHUNT.CVP)

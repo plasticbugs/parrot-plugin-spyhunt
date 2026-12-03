@@ -48,6 +48,7 @@ int main(int argc, char **argv) {
         !get(dir, "vid_spr", vid_spr, sizeof vid_spr) || !get(dir, "vid_alpha", vid_alpha, sizeof vid_alpha) ||
         !get(dir, "vid_alpha_pen", vid_alpha_pen, sizeof vid_alpha_pen)) return 1;
     vid_ready();
+    game_init();
     if (getenv("TILES_OUT")) {
         FILE *o = fopen(getenv("TILES_OUT"), "wb");
         fwrite(vid_bg, 1, sizeof vid_bg, o);
@@ -75,20 +76,20 @@ int main(int argc, char **argv) {
             else if (!strcmp(k, "oil")) in.oil = on;
             else if (!strcmp(k, "smoke")) in.smoke = on;
             else if (!strcmp(k, "van")) in.van = on;
-            else if (!strcmp(k, "gear")) in.gear = on;
+            else if (!strcmp(k, "gear")) in.shift = on;
             else if (!strcmp(k, "coin")) in.coin = on;
-            else if (!strcmp(k, "start")) in.start = on;
+            else if (!strcmp(k, "start")) in.van = on;
         }
         if (pilot_from && spy.frames >= pilot_from) {
             pilot(&pl);
             in.up = true;
-            in.gear = spy.work[0x80] >= 0x27 && !(spy.in & SPY_GEAR);
+            in.shift = spy.work[0x80] >= 0x27 && !(spy.in & SPY_GEAR);
             in.left = pl.steer < 0;
             in.right = pl.steer > 0;
             in.gun = (spy.frames >> 3 & 3) == 0;
-            in.start = in.coin = false;
+            in.van = in.coin = false;
             if (!pl.on && spy.frames % 400 < 4) in.coin = true;
-            if (!pl.on && (spy.frames + 350) % 400 < 4) in.start = true;
+            if (!pl.on && (spy.frames + 350) % 400 < 4) in.van = true;
         }
         const size_t len = game_list(list, &in);
         if (getenv("LAMPS")) {

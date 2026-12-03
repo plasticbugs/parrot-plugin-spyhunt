@@ -10,7 +10,7 @@
 #include "arcade/arcdac.h"
 #include "ay8910/ay8910.h"
 #include "ay8910/aycart.h"
-#include "pico/platform.h"
+#include "hot.h"
 #include "spy.h"
 #include "spycsd.h"
 
@@ -70,9 +70,9 @@ void snd_init(void) {
     aycart_init(&cart, ay[0].rate, ARC_PCM_PERIOD_T, ARC_PCM_N, ARC_CONSOLE_HZ, 2, 15.0f, LEVELS);
 }
 
-void __not_in_flash_func(snd_ay_addr)(int chip, uint8_t v) { ay8910_address_w(&ay[chip], v); }
-uint8_t __not_in_flash_func(snd_ay_r)(int chip) { return ay8910_data_r(&ay[chip]); }
-void __not_in_flash_func(snd_ay_w)(int chip, uint8_t v, uint64_t t) {
+void HOT(snd_ay_addr)(int chip, uint8_t v) { ay8910_address_w(&ay[chip], v); }
+uint8_t HOT(snd_ay_r)(int chip) { return ay8910_data_r(&ay[chip]); }
+void HOT(snd_ay_w)(int chip, uint8_t v, uint64_t t) {
     now_tick = t / U_A_TICK + 1;
     ay8910_data_w(&ay[chip], now_tick, v);
 }
@@ -80,7 +80,7 @@ void snd_csd(uint64_t t, uint8_t v) { csd_command(&csd, (uint32_t)(t / SPY_CSD_U
 
 // The next n samples of the console's DAC, from the sound already made by
 // the board (the plugin keeps the board ahead)
-void __not_in_flash_func(snd_samples)(int16_t *pcm, int n) {
+void HOT(snd_samples)(int16_t *pcm, int n) {
     for (int k = 0; k < n; k++) {
         float x = 0;
         for (int b = 0; b < cart.over; b++) {
