@@ -8,8 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CSD_REST 508                    // the DAC's level when it's quiet
-
 typedef struct {
     const uint8_t *rom;                 // its 32 KB: the tunes and the waves
     uint16_t phase[8], step[8], wave[8];    // the 8 voices (1C000, 1C010, 1C020)
@@ -20,7 +18,9 @@ typedef struct {
     uint8_t mode;                       // 0 quiet, 1 a tune, 2 with the echo
     bool on, once, again;               // the music's on (1C03C), play it once (1C03D), it has ended before (1C03E)
     bool alt[4];                        // each place to go two ways has gone the first (1C03F-1C042)
-    uint16_t level;                     // the DAC now, 0-1023
+    uint16_t level;                     // the DAC now, 0-1023 (508 when it's quiet)
+    bool rest;                          // it's quiet and settled
+    float ease;                         // what's left of the step from there to a tune (csd_mean)
     uint32_t t, next;                   // the time now, and the next write to the DAC
     struct { uint32_t t; uint8_t v; } q[8];     // commands not reached yet
     uint8_t head, tail;
@@ -30,7 +30,7 @@ typedef struct {
 void csd_init(csd_t *c, const uint8_t *rom);
 // the main CPU's command (its low 2 bits: 0 the ending, 1 music on, 2 play it once, 3 quiet) at time t
 void csd_command(csd_t *c, uint32_t t, uint8_t v);
-// the DAC's mean level from c->t to t1, 0 to 1023
+// the DAC's mean level from c->t to t1, 0 to 1023, a tune's start eased
 float csd_mean(csd_t *c, uint32_t t1);
 #ifdef CSD_TRACE
 extern void (*csd_trace)(uint32_t t, unsigned level);

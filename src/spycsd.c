@@ -25,6 +25,7 @@
 #define T_RECORD2 680                   // and a new record of its
 #define T_QUIET   114
 #define T_RAMP    7340                  // a step of the DAC towards its rest
+#define EASE      0.9994f               // (a call of csd_mean, about 11,860 a second)
 enum { NOTES = 0x280C, SWEEP = 0x1F00, TUNE = 0x28BE, ENDING = 0x73FE, ECHO_TUNE = 0x7726, AGAIN = 0x264E };
 
 #ifdef CSD_TRACE
@@ -258,6 +259,7 @@ float HOT(csd_mean)(csd_t *c, uint32_t t1) {
     const uint32_t t0 = c->t;
     if (t1 == t0) return c->level;
     uint32_t t = t0, sum = 0;
+    float ease = c->ease;
     for (;;) {
         if (c->head != c->tail && (int32_t)(c->q[c->tail & 7].t - t1) < 0 && (int32_t)(c->q[c->tail & 7].t - c->next) <= 0) {
             obey(c, c->q[c->tail & 7].t, c->q[c->tail & 7].v);
@@ -266,18 +268,28 @@ float HOT(csd_mean)(csd_t *c, uint32_t t1) {
         }
         if ((int32_t)(c->next - t1) >= 0) break;
         if (!c->mode && !c->on && !c->once && c->d0 == 0x7F00 && c->level >> 2 == 0x7F) {
+            c->rest = true;
             c->next = t1;               // at rest: nothing until a command
             break;
         }
         sum += (uint32_t)c->level * (c->next - t);
         t = c->next;
+        const int was = c->level;
         const bool wrote = sample(c);
-        (void)wrote;
+        if (c->rest && wrote) {
+            // The tunes' middle is 255 and the DAC's rest 508, so a tune's
+            // start is a step of half the range: a loud pop. The step is
+            // taken back here, and let go over about 0.15 s.
+            c->rest = false;
+            c->ease = (float)(was - c->level);
+            ease = c->ease * (float)(t1 - t) / (float)(t1 - t0);
+        }
 #ifdef CSD_TRACE
         if (wrote && csd_trace) csd_trace(t, c->level);
 #endif
     }
     sum += (uint32_t)c->level * (t1 - t);
     c->t = t1;
-    return (float)sum / (float)(t1 - t0);
+    c->ease *= EASE;
+    return (float)sum / (float)(t1 - t0) + ease;
 }
