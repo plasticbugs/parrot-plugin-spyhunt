@@ -206,8 +206,7 @@ int main(int argc, char **argv) {
         }
         // the sound: lists of samples, two a frame, a little behind the board
         if (wav) {
-            const uint64_t have = spy_time() / (SPY_HZ / 1000);         // ms
-            while ((made + 1) * 1686 / 100 + 4 < have) {
+            while ((double)(made + 1) * ARC_PCM_PERIOD_T / ARC_CONSOLE_HZ + 0.002 < (double)spy_time() / SPY_HZ) {
                 snd_samples(pcm, ARC_PCM_N);
                 fwrite(pcm, 2, ARC_PCM_N, wav);
                 made++;

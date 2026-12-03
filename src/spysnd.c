@@ -17,9 +17,11 @@
 #define AY_CLOCK   2000000u
 #define U_A_TICK   (SPY_HZ / (AY_CLOCK / 8))            // 480
 #define CSD_A_TICK (U_A_TICK / SPY_CSD_U)               // 32 of the 68000's cycles
+// The console has one speaker and the cabinet two. Each AY goes to one of
+// them (0.33), and the Cheap Squeak Deluxe to both (0.8 each): the sum.
 #define GAIN_AY    0.33f
-#define GAIN_CSD   0.8f
-#define LEVELS     150.0f                               // the DAC's levels for 1.0 of the board's output (tools/loudness.sh)
+#define GAIN_CSD   1.6f
+#define LEVELS     1500.0f                              // the DAC's levels for 1.0 of the board's output (tools/loudness.sh)
 
 static ay8910_t ay[2];
 static aycart_t cart;
