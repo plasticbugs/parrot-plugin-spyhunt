@@ -182,11 +182,14 @@ static void roms(void) {
             if (menu) cvsd_need_bad(0);         // the menu asks for another set next time
             const char *first = "";
             arc_roms_missing(l.roms, l.n, found, &first);
+            if (!strncmp(first, "spy-hunter_", 11)) first += 11;        // (all of them start so, and a line is 32 long)
+            fs_file_t zip;
+            const bool there = menu || fs_find(&fs, CVPLUGIN_NEED0, &zip) == FS_OK;
             screen_again();
-            static char l2[40];
-            snprintf(l2, sizeof l2, "%s IS MISSING", first);
-            snprintf(note, sizeof note, "Spy Hunter: no %s", first);
-            stop("SPYHUNT.ZIP ISN'T THE RIGHT SET", l2, "IT NEEDS MAME'S SET SPYHUNT", note);
+            static char l2[33];
+            snprintf(l2, sizeof l2, "NO %s", first);
+            if (there) stop("SPYHUNT.ZIP ISN'T THE RIGHT SET", l2, "IT NEEDS MAME'S SET SPYHUNT", "Spy Hunter: not the right set");
+            stop("NO SPYHUNT.ZIP ON THE CARD", "IT GOES IN /ARCADE", "IT NEEDS MAME'S SET SPYHUNT", "Spy Hunter: no spyhunt.zip");
         }
         rom_decode(g);
     }

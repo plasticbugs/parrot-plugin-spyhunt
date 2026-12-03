@@ -13,6 +13,7 @@ projects and keep their original licenses:
 | `sdk/firmware/revc/midihello/tinyusb_fix/hub.c` | TinyUSB 0.18's hub driver with one fix (used only when a plugin builds against the pico-sdk's TinyUSB) | MIT (its header) |
 | `sim/third_party/rtmidi/` | [RtMidi](https://github.com/thestk/rtmidi) 6.1.0 (Gary P. Scavone and contributors), unchanged, listed in its `VENDORED.md`: the simulator's MIDI ports | MIT-style (`sim/third_party/rtmidi/LICENSE`) |
 | `lua/vendor/lua-5.4.8/` | [Lua](https://www.lua.org) 5.4.8 (Roberto Ierusalimschy, Luiz Henrique de Figueiredo and Waldemar Celes, PUC-Rio), with two lines of `luaconf.h` changed, listed in its `VENDORED.md`: the Lua plugin's language | MIT (`lua/vendor/lua-5.4.8/LICENSE`) |
+| `src/spy.c`, `src/spysnd.c`, `src/spycsd.c`, `src/spyvid.c`, `src/spyrom.c`, `test/sh/ref.c` | how Spy Hunter's board, the SSIO and the Cheap Squeak Deluxe work (the memory maps, the ports, the interrupts, the sound levels, the picture and the ROMs' layout), from [MAME](https://github.com/mamedev/mame) 0.288's `src/mame/midway/mcr3.cpp`, `mcr3_v.cpp`, `mcr_m.cpp`, `midway.cpp` and `csd.cpp` (Aaron Giles), written anew in C | BSD 3-Clause, Copyright (c) Aaron Giles (the text is in `lib/ay8910/LICENSE`) |
 | `lib/z80/` | the Z80, from [MAME](https://github.com/mamedev/mame) 0.288's `src/devices/cpu/z80` (`z80.cpp`, `z80.h`, `z80.lst`; Juergen Buchmueller, Andrei I. Holub), in C | BSD 3-Clause (`lib/z80/LICENSE`) |
 | `lib/sched/` | MAME 0.288's scheduler, from `src/emu/schedule.cpp` and `src/emu/diexec.cpp` (Aaron Giles), in C | BSD 3-Clause (`lib/sched/LICENSE`) |
 | `lib/mcs48/` | the 8035 (MCS-48), from MAME 0.288's `src/devices/cpu/mcs48/mcs48.cpp` (Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud), in C | BSD 3-Clause (`lib/mcs48/LICENSE`) |
@@ -44,6 +45,9 @@ plugin also contains the Raspberry Pi Pico SDK's runtime (BSD
 3-Clause) and, if it uses USB, TinyUSB (MIT). Say so in your plugin's
 credits (`docs/release-checklist.md`). A plugin written in Lua (`docs/lua.md`)
 also contains Lua (MIT).
+
+Spy Hunter is a trademark of its owner. This plugin isn't made or approved
+by them.
 
 The 8x8 screen font's letter shapes come from the 1982 arcade game Mr. Do!
 

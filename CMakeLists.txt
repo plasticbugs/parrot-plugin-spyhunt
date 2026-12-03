@@ -50,4 +50,4 @@ cvcart_features(spy_hunter PADS CARD)
 # is the release's tag without its v.
 cvcart_plugin(spy_hunter ID parrotcart.spyhunt NAME "Spy Hunter" VERSION 0.1.0 BY "Parrot Cart"
               NEEDS /ARCADE/spyhunt.zip USES dips
-              ICON src/icon.txt README README.md FILE SPYHUNT.CVP)
+              ICON src/icon.txt README CART-README.md FILE SPYHUNT.CVP)

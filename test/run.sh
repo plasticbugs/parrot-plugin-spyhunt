@@ -275,15 +275,40 @@ b2b_fails() {
 if wanted spyhunt; then
     PC_END=2500 run spyhunt-nocard "$kit/src" 'note "Spy Hunter: no card"' 'back to the menu'
     card "MS-DOS FAT32:MBRSPUD:noset"
-    PC_CARD=$out/card-noset.cdr PC_END=3500 run spyhunt-noset "$kit/src" 'note "Spy Hunter: no spy-hunter_' 'back to the menu'
+    PC_CARD=$out/card-noset.cdr PC_END=3500 run spyhunt-noset "$kit/src" 'note "Spy Hunter: no spyhunt.zip"' 'back to the menu'
+    # a zip with other files in it
+    printf 'not a ROM\n' >"$out/readme.txt"
+    (cd "$out" && rm -f wrong.zip && zip -q wrong.zip readme.txt)
+    card "MS-DOS FAT32:MBRSPUD:wrong" "$out/wrong.zip=/ARCADE/spyhunt.zip"
+    PC_CARD=$out/card-wrong.cdr PC_END=3500 run spyhunt-wrong "$kit/src" 'note "Spy Hunter: not the right set"' 'back to the menu'
 fi
 if wanted spyhunt-game; then
     if [ -n "${SPYHUNT_ZIP:-}" ]; then
-        # two coins, a game, the stick pushed up, the gears, the guns
+        # a coin, a game, the stick pushed up, the gears, the guns
         card "MS-DOS FAT32:MBRSPUD:game" "$SPYHUNT_ZIP=/ARCADE/spyhunt.zip"
         PC_CARD=$out/card-game.cdr PC_END=40000 \
             PC_SCRIPT="23000:key=* 23200:key= 25000:key=1 25300:key= 27000:joy=up 31000:joy=up+fire2 31200:joy=up 33000:joy=up+fire 36000:joy=up+left 36300:joy=up 38000:snap=play" \
             run spyhunt-game "$kit/src" 'note "Spy Hunter: [0-9]+/s 0 late"' 'back to the menu'
+        # the same with a USB pad, plugged in when the game has started
+        card "MS-DOS FAT32:MBRSPUD:pad" "$SPYHUNT_ZIP=/ARCADE/spyhunt.zip"
+        PC_CARD=$out/card-pad.cdr PC_END=34000 \
+            PC_SCRIPT="20000:pad= 23000:pad=minus 23200:pad= 25000:pad=plus 25300:pad= 27000:pad=zr 28000:lstick=-900,0 28300:lstick=0,0 30000:pad=zr+south 31000:pad=zr+east 31200:pad=zr 33000:snap=play" \
+            run spyhunt-pad "$kit/src" 'note "Spy Hunter: [0-9]+/s 0 late"' 'back to the menu'
+        # the settings page: 3 opens it, down to GEAR SHIFT and right
+        # (automatic), down to COINS and right (2 coins), 3 closes it and the
+        # board starts again. spyhunt.dip and spyhunt.nv are on the card then.
+        # A second run on that card must show them.
+        card "MS-DOS FAT32:MBRSPUD:set" "$SPYHUNT_ZIP=/ARCADE/spyhunt.zip"
+        PC_CARD=$out/card-set.cdr PC_END=36000 \
+            PC_SCRIPT="20000:key=3 20200:key= 21000:joy=down 21150:joy= 21500:joy=right 21650:joy= 22000:joy=down 22150:joy= 22400:joy=down 22550:joy= 22800:joy=right 22950:joy= 23500:snap=page 24000:key=3 24200:key= 35000:snap=after" \
+            run spyhunt-set "$kit/src" 'note "Spy Hunter: [0-9]+/s 0 late"' 'back to the menu'
+        PC_CARD=$out/card-set.cdr PC_END=23000 PC_SCRIPT="20000:key=3 20200:key= 20600:joy=down 20750:joy= 21100:joy=down 21250:joy= 21600:joy=down 21750:joy= 22500:snap=page" \
+            run spyhunt-set2 "$kit/src" 'note "Spy Hunter: [0-9]+/s 0 late"' 'back to the menu'
+        # (the settings' lines, the cursor on the same one)
+        for d in spyhunt-set spyhunt-set2; do python3 -I "$kit/tools/png256.py" zoom "$out/$d/page.png" "$out/$d/lines.png" 16 24 240 64 1 >/dev/null; done
+        if cmp -s "$out/spyhunt-set/lines.png" "$out/spyhunt-set2/lines.png"; then echo "  the settings came back from the card"
+        else echo "  FAIL: the settings page isn't as it was left ($out/spyhunt-set2/page.png)"; status=1; fi
+        fsck_card set "MS-DOS FAT32" || status=1
     else echo "spyhunt-game: skipped, SPYHUNT_ZIP isn't set"; fi
 fi
 # ---- the examples ----

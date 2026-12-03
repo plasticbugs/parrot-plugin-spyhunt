@@ -121,27 +121,26 @@ tree() {
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C'). A
 # pattern that starts with ! must not show ('!psg.* F0').
 if wanted spyhunt; then
-    run spyhunt "$kit/src" --ms 3000 --script "500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy="
-    expect 'back to the menu'
-fi
-if wanted spyhunt-usb; then
-    run spyhunt-usb "$kit/src" --ms 4000 --script "2000:pad=south+l 2100:lstick=1500,-900 2200:rstick=-2048,2047 2400:pad=east+up 3800:snap=usb"
-    expect 'usb: the port is a host' 'back to the menu'
-fi
-if wanted spyhunt-card; then
-    # The save src/main.c writes as it comes: SAVE_FILE in SAVE_FOLDER, 512 bytes,
-    # SAVE_MAGIC then a run count at byte 8, and its exit function's last
-    # write on the way back. When your plugin saves something else, change
-    # save= and magic=, or check your own file in place of the last line.
-    save='/PLUGINS/SPYHUNT.SAV' magic=SPYHUNT1
-    run spyhunt-nocard "$kit/src" --ms 1500
-    expect 'back to the menu'
+    # no card, and a card without the set
+    run spyhunt-nocard "$kit/src" --ms 2500
+    expect 'note "Spy Hunter: no card"' 'back to the menu'
     tree "$out/card"
-    for n in 1 2; do
-        run "spyhunt-card-folder-$n" "$kit/src" --card "$out/card" --ms 2500
-        expect 'back to the menu' "on_exit's function"
-    done
-    save_check "$out/card$save" "$magic" 2
+    run spyhunt-sim-noset "$kit/src" --card "$out/card" --ms 3500
+    expect 'note "Spy Hunter: no spyhunt.zip"' 'back to the menu'
+fi
+# The game needs your ROM set: SPYHUNT_ZIP=/path/to/spyhunt.zip, as in test/run.sh.
+if wanted spyhunt-game; then
+    if [ -n "${SPYHUNT_ZIP:-}" ]; then
+        tree "$out/card-game"
+        mkdir -p "$out/card-game/ARCADE"
+        cp "$SPYHUNT_ZIP" "$out/card-game/ARCADE/spyhunt.zip"
+        run spyhunt-sim-game "$kit/src" --card "$out/card-game" --ms 32000 --script "20000:pad= 23000:pad=minus 23200:pad= 25000:pad=plus 25300:pad= 27000:joy=up 31000:snap=play"
+        expect 'note "Spy Hunter: [0-9]*/s 0 late"' 'back to the menu'
+        for f in spyhunt.nv; do
+            if [ -f "$out/card-game/ARCADE/$f" ] && [ "$(wc -c < "$out/card-game/ARCADE/$f" | tr -d ' ')" = 2048 ]; then echo "  $f is on the card, 2048 bytes"
+            else fail "$f isn't on the card as it should be"; fi
+        done
+    else echo "spyhunt-game: skipped, SPYHUNT_ZIP isn't set"; fi
 fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)
